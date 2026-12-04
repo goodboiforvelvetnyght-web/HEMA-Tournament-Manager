@@ -102,6 +102,28 @@ test("public views and practice tournament through a bye to the final", async ({
     await expect(
       page.getByRole("button", { name: "Pause timer" }),
     ).toBeVisible();
+    const left = page.locator(".score-side.a");
+    const right = page.locator(".score-side.b");
+    const swapColors = page.getByRole("button", { name: "Swap red and blue" });
+    await expect(left.locator(".competitor-label")).toHaveText("RED");
+    if (i === 0) {
+      const fencer = await left.locator("h3").innerText();
+      const blueBackground = await right.evaluate(
+        (element) => getComputedStyle(element).backgroundColor,
+      );
+      await swapColors.click();
+      await expect(left).toHaveCSS("background-color", blueBackground);
+      await expect(left.locator(".competitor-label")).toHaveText("BLUE");
+      await expect(right.locator(".competitor-label")).toHaveText("RED");
+      await expect(left.locator("h3")).toHaveText(fencer);
+      await expect(left.locator(".big-score")).toHaveText("3");
+      await left.getByRole("button", { name: `Add 1 to ${fencer}` }).click();
+      await expect(left.locator(".big-score")).toHaveText("4");
+      await expect(right.locator(".big-score")).toHaveText("0");
+      await page
+        .getByRole("button", { name: "Undo last score action" })
+        .click();
+    }
     await page.mouse.click(1, 1);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeVisible();
@@ -113,6 +135,7 @@ test("public views and practice tournament through a bye to the final", async ({
     await expect(page.getByLabel("Doubles", { exact: true })).toHaveText("1");
     await expect(page.locator(".score-side.a .big-score")).toHaveText("3");
     if (i === 0) {
+      await expect(swapColors).toHaveAttribute("aria-pressed", "true");
       const scoreButtons = await page
         .locator(".score-controls button")
         .evaluateAll((buttons) =>
@@ -133,6 +156,14 @@ test("public views and practice tournament through a bye to the final", async ({
       .click();
     await page.getByRole("button", { name: "Confirm & submit result" }).click();
     await expect(page.locator(".result-banner")).toContainText("wins");
+    if (i === 0) {
+      const result = await page.locator(".result-banner strong").innerText();
+      await swapColors.click();
+      await expect(left.locator(".competitor-label")).toHaveText("RED");
+      await swapColors.click();
+      await expect(left.locator(".competitor-label")).toHaveText("BLUE");
+      await expect(page.locator(".result-banner strong")).toHaveText(result);
+    }
     await page.getByRole("button", { name: "Close dialog" }).click();
   }
   await page.getByRole("tab", { name: "Preparation" }).click();
@@ -190,6 +221,13 @@ test("public views and practice tournament through a bye to the final", async ({
   );
   await page.reload();
   await expect(page.locator(".champion")).toBeVisible();
+  await page.getByRole("tab", { name: "Matches", exact: true }).click();
+  await page.locator(".match-row").first().click();
+  await expect(page.locator(".score-side.a .competitor-label")).toHaveText(
+    "RED",
+  );
+  await expect(page.locator(".score-side.a .big-score")).toHaveText("3");
+  await page.getByRole("button", { name: "Close dialog" }).click();
   await expect(
     page.getByRole("button", { name: "Admin login", exact: true }),
   ).toBeVisible();

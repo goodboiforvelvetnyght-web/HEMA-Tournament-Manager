@@ -1260,6 +1260,14 @@ td {
   gap: 15px;
   margin-bottom: 20px;
 }
+.score-meta .small {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.swap-colors[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
 .scoreboard {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1270,12 +1278,18 @@ td {
 .score-side {
   padding: 23px 14px;
   text-align: center;
+}
+.score-side.a,
+.scoreboard[data-colors-swapped="true"] .score-side.b {
   background: #faf5f6;
   color: var(--accent);
 }
-.score-side.b {
+.score-side.b,
+.scoreboard[data-colors-swapped="true"] .score-side.a {
   background: #f2f6f8;
   color: var(--blue);
+}
+.score-side.b {
   border-left: 1px solid var(--border);
 }
 .competitor-label {

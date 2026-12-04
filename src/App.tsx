@@ -26,6 +26,7 @@ import {
   GripVertical,
   ArrowUp,
   ArrowDown,
+  ArrowLeftRight,
   Shuffle,
 } from "lucide-react";
 import {
@@ -150,6 +151,9 @@ export default function App() {
   const [loginOpen, setLoginOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [matchId, setMatchId] = useState<string | null>(null);
+  const [swappedColors, setSwappedColors] = useState<Record<string, boolean>>(
+    {},
+  );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
@@ -160,6 +164,7 @@ export default function App() {
   );
   const t = store.tournaments.find((t) => t.id === selected);
   const match = t?.matches.find((m) => m.id === matchId);
+  const scorecardKey = `${selected}:${matchId}`;
   useEffect(() => {
     const listener = () => setSelected(location.hash.slice(1));
     window.addEventListener("hashchange", listener);
@@ -628,6 +633,13 @@ export default function App() {
         <Scoring
           t={t}
           m={match}
+          colorsSwapped={swappedColors[scorecardKey] ?? false}
+          onSwapColors={() =>
+            setSwappedColors((previous) => ({
+              ...previous,
+              [scorecardKey]: !previous[scorecardKey],
+            }))
+          }
           admin={store.admin && !t.archivedAt}
           busy={busy}
           error={error}
@@ -1876,6 +1888,8 @@ function Preparation({
 function Scoring({
   t,
   m,
+  colorsSwapped,
+  onSwapColors,
   admin,
   busy,
   error,
@@ -1884,6 +1898,8 @@ function Scoring({
 }: {
   t: Tournament;
   m: Match;
+  colorsSwapped: boolean;
+  onSwapColors: () => void;
   admin: boolean;
   busy: boolean;
   error: string;
@@ -1919,12 +1935,22 @@ function Scoring({
         <span className="muted small">
           {t.weapon} / {t.name}
         </span>
+        <button
+          type="button"
+          className="icon-button swap-colors"
+          aria-label="Swap red and blue"
+          aria-pressed={colorsSwapped}
+          title="Swap red and blue"
+          onClick={onSwapColors}
+        >
+          <ArrowLeftRight size={16} aria-hidden="true" />
+        </button>
       </div>
-      <div className="scoreboard">
+      <div className="scoreboard" data-colors-swapped={colorsSwapped}>
         {(["a", "b"] as const).map((side) => (
           <div className={`score-side ${side}`} key={side}>
             <span className="competitor-label">
-              {side === "a" ? "BURGUNDY" : "BLUE"}
+              {(side === "a") !== colorsSwapped ? "RED" : "BLUE"}
             </span>
             <h3>{nameOf(t, m[side])}</h3>
             <strong className="big-score">
