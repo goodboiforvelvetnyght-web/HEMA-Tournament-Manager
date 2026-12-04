@@ -257,34 +257,117 @@ function generatePoolMatches(
     participants.every((p) => p.pool >= 0 && p.pool < poolCount),
     "Assign every fencer to a pool before generating the schedule.",
   );
-  for (let pool = 0; pool < poolCount; pool++)
-    assert(
-      participants.filter((p) => p.pool === pool).length >= 2,
-      "Each pool needs at least two participants.",
-    );
-  const matches: Match[] = [];
-  for (let pool = 0; pool < poolCount; pool++)
-    roundRobin(
-      participants.filter((p) => p.pool === pool).map((p) => p.id),
-    ).forEach((pairs, round) =>
-      pairs.forEach(([a, b], slot) =>
-        matches.push(
-          emptyMatch(
-            `${idPrefix}p${pool}r${round}m${slot}`,
-            a,
-            b,
-            round + 1,
-            slot,
-            "pools",
-            pool,
-          ),
+  const pools = Array.from({ length: poolCount }, (_, pool) => {
+    const fencers = participants
+      .filter((p) => p.pool === pool)
+      .map((p) => p.id);
+    assert(fencers.length >= 2, "Each pool needs at least two participants.");
+    return roundRobin(fencers).flatMap((pairs, round) =>
+      pairs.map(([a, b], slot) =>
+        emptyMatch(
+          `${idPrefix}p${pool}r${round}m${slot}`,
+          a,
+          b,
+          round + 1,
+          slot,
+          "pools",
+          pool,
         ),
       ),
     );
-  matches.sort(
-    (a, b) => a.round - b.round || a.pool - b.pool || a.slot - b.slot,
-  );
-  return matches;
+  });
+
+  const singleBoutPools = pools.filter((bouts) => bouts.length === 1).length;
+  let singleBoutIndex = 0;
+  const slots = pools.flatMap((bouts, pool) => {
+    // Spread one-bout pools through the middle of the queue so their bouts
+    // separate other bouts instead of all occurring at the same position.
+    const phase =
+      bouts.length === 1
+        ? (++singleBoutIndex + 0.5) / Math.max(4, singleBoutPools + 2)
+        : 0.5;
+    return bouts.map((_, index) => ({
+      pool,
+      index,
+      fraction: (index + phase) / bouts.length,
+    }));
+  });
+  // Cycle through the pools in order. If uneven pools leave consecutive
+  // appearances, also try spacing each pool's slots across the whole queue.
+  slots.sort((a, b) => a.index - b.index || a.pool - b.pool);
+  const alternating = fillRingQueue(pools, slots);
+  const repeats = countConsecutiveBouts(alternating);
+  if (repeats === 0 || pools.length === 1) return alternating;
+
+  slots.sort((a, b) => a.fraction - b.fraction || a.pool - b.pool);
+  const spread = fillRingQueue(pools, slots);
+  return countConsecutiveBouts(spread) < repeats ? spread : alternating;
+}
+
+function countConsecutiveBouts(bouts: Match[], positions?: number[]) {
+  let count = 0;
+  for (let i = 1; i < bouts.length; i++) {
+    if (positions && positions[i] - positions[i - 1] > 1) continue;
+    const previous = bouts[i - 1];
+    const current = bouts[i];
+    if (
+      previous.a === current.a ||
+      previous.a === current.b ||
+      previous.b === current.a ||
+      previous.b === current.b
+    )
+      count++;
+  }
+  return count;
+}
+
+function fillRingQueue(pools: Match[][], slots: { pool: number }[]): Match[] {
+  const positions: number[][] = pools.map(() => []);
+  slots.forEach(({ pool }, index) => positions[pool].push(index));
+  const queue: Match[] = [];
+  pools.forEach((bouts, pool) => {
+    const ringPositions = positions[pool];
+    let best = bouts;
+    let fewestRepeats = countConsecutiveBouts(bouts, ringPositions);
+    // Try a bounded set of starting orders for tie breaks. Each candidate
+    // favors the pair whose most recently active fencer has waited longest.
+    const attempts = Math.min(12, bouts.length);
+    for (let offset = 0; offset < attempts && fewestRepeats > 0; offset++) {
+      const remaining = [...bouts.slice(offset), ...bouts.slice(0, offset)];
+      // Rotating the round-robin order can move a full round between breaks.
+      if (countConsecutiveBouts(remaining, ringPositions) === 0) {
+        best = remaining;
+        break;
+      }
+      const lastBout = new Map<string | null, number>();
+      const candidate: Match[] = [];
+      for (const position of ringPositions) {
+        let choice = 0;
+        let earliestAppearance = Infinity;
+        for (const [index, bout] of remaining.entries()) {
+          const latestAppearance = Math.max(
+            lastBout.get(bout.a) ?? -1,
+            lastBout.get(bout.b) ?? -1,
+          );
+          if (latestAppearance < earliestAppearance) {
+            choice = index;
+            earliestAppearance = latestAppearance;
+          }
+        }
+        const [bout] = remaining.splice(choice, 1);
+        candidate.push(bout);
+        lastBout.set(bout.a, position);
+        lastBout.set(bout.b, position);
+      }
+      const repeats = countConsecutiveBouts(candidate, ringPositions);
+      if (repeats < fewestRepeats) {
+        best = candidate;
+        fewestRepeats = repeats;
+      }
+    }
+    best.forEach((bout, index) => (queue[ringPositions[index]] = bout));
+  });
+  return queue;
 }
 export function poolMembershipLocked(t: Tournament) {
   return (

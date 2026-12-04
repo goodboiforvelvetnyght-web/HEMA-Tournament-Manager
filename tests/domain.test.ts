@@ -57,6 +57,69 @@ describe("round-robin generation", () => {
       );
     expect(() => make(3, 2)).toThrow("at least two");
   });
+
+  it("cycles through three pools when generating the ring queue", () => {
+    const t = applyCommand(make(9, 3), { type: "generateSchedule" }, 2000);
+    expect(t.matches.map((bout) => bout.pool)).toEqual([
+      0, 1, 2, 0, 1, 2, 0, 1, 2,
+    ]);
+  });
+
+  it("uses single-bout pools to give a larger pool a break", () => {
+    const original = make(10, 4);
+    const assigned = applyCommand(
+      original,
+      {
+        type: "assignPools",
+        poolCount: 4,
+        assignments: original.participants.map(({ id }, index) => ({
+          entryId: id,
+          pool: index < 4 ? 0 : 1 + Math.floor((index - 4) / 2),
+        })),
+      },
+      2000,
+    );
+    const { matches } = applyCommand(
+      assigned,
+      { type: "generateSchedule" },
+      3000,
+    );
+    expect(matches).toHaveLength(9);
+    for (let i = 1; i < matches.length; i++) {
+      const previous = [matches[i - 1].a, matches[i - 1].b];
+      expect(previous).not.toContain(matches[i].a);
+      expect(previous).not.toContain(matches[i].b);
+    }
+  });
+
+  it.each([
+    { fencers: 3, pools: 1, backToBack: 2 },
+    { fencers: 4, pools: 1, backToBack: 2 },
+    { fencers: 5, pools: 1, backToBack: 0 },
+    { fencers: 24, pools: 1, backToBack: 0 },
+    { fencers: 5, pools: 2, backToBack: 1 },
+    { fencers: 6, pools: 2, backToBack: 0 },
+    { fencers: 7, pools: 2, backToBack: 0 },
+    { fencers: 7, pools: 3, backToBack: 0 },
+  ])(
+    "gives $fencers fencers in $pools pools a queue with $backToBack back-to-back bouts",
+    ({ fencers, pools, backToBack }) => {
+      const original = make(fencers, pools);
+      const regenerated = applyCommand(
+        original,
+        { type: "generateSchedule" },
+        2000,
+      );
+      const queue = regenerated.matches.map(({ a, b }) => [a, b]);
+      expect(queue).toEqual(original.matches.map(({ a, b }) => [a, b]));
+      const repeats = queue
+        .slice(1)
+        .filter((bout, index) =>
+          bout.some((fencer) => queue[index].includes(fencer)),
+        );
+      expect(repeats).toHaveLength(backToBack);
+    },
+  );
 });
 describe("standings", () => {
   it("accumulates the double penalty across matches and counts against both fencers", () => {
